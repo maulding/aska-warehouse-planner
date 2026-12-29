@@ -1,0 +1,2659 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASKA Warehouse Layout Planner</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Cinzel for subtle Nordic header accents -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            nordic: ['Cinzel', 'serif'],
+          },
+          colors: {
+            nordic: {
+              950: '#0b0e14',
+              900: '#111620',
+              800: '#1a2230',
+              700: '#263145',
+              600: '#374661',
+              amber: '#d99b43',
+              amberLight: '#f2ba68',
+              wood: '#5c4028'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Enforce dark native controls & dropdown popups across Windows/Chromium */
+    :root, html.dark {
+      color-scheme: dark;
+    }
+    select {
+      color-scheme: dark;
+    }
+    select option {
+      background-color: #1a2230;
+      color: #f1f5f9;
+    }
+    #autoPackStrategy option {
+      background-color: #022c22;
+      color: #a7f3d0;
+    }
+
+    /* Custom Scrollbar for Nordic dark UI */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #111620;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #263145;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #374661;
+    }
+
+    /* Walkway wooden plank texture feel */
+    .walkway-pattern {
+      background-color: #1c1815;
+      background-image: repeating-linear-gradient(
+        90deg,
+        rgba(217, 155, 67, 0.06) 0px,
+        rgba(217, 155, 67, 0.06) 1px,
+        transparent 1px,
+        transparent 18px
+      );
+    }
+
+    /* Disable user text selection while dragging on grid */
+    .no-select {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    /* Smooth sliding transition when Auto-Pack rearranges items */
+    .placed-item-anim {
+      transition: left 280ms cubic-bezier(0.22, 1, 0.36, 1),
+                  top 280ms cubic-bezier(0.22, 1, 0.36, 1),
+                  width 200ms ease,
+                  height 200ms ease;
+    }
+  </style>
+</head>
+<body class="bg-nordic-950 text-slate-200 font-sans min-h-screen flex flex-col selection:bg-nordic-amber selection:text-nordic-950">
+
+  <!-- TOP HEADER BAR -->
+  <header class="bg-nordic-900/95 border-b border-nordic-700/80 px-4 py-3 sticky top-0 z-30 backdrop-blur-md">
+    <div class="max-w-[1800px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand / Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-nordic-amber to-amber-700 p-0.5 shadow-lg shadow-amber-900/30 flex items-center justify-center">
+          <div class="w-full h-full bg-nordic-900 rounded-[6px] flex items-center justify-center">
+            <!-- Viking / Warehouse Rune Icon -->
+            <svg class="w-6 h-6 text-nordic-amber" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10l9-7 9 7v10a1 1 0 01-1 1H4a1 1 0 01-1-1V10z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 21V12h6v9M9 8h6" />
+            </svg>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-nordic text-lg sm:text-xl font-bold tracking-wider text-amber-100">ASKA WAREHOUSE PLANNER</h1>
+            <span id="specVersionBadge" class="text-[11px] font-mono uppercase px-2 py-0.5 rounded bg-nordic-800 text-nordic-amber border border-nordic-700">v1.2.1</span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Inventory Tetris &amp; Auto-Pack Storage Architect</p>
+        </div>
+      </div>
+
+      <!-- Quick Keyboard Hints & File Actions -->
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <div class="hidden xl:flex items-center gap-3 bg-nordic-950/80 border border-nordic-800 px-3 py-1.5 rounded-lg text-slate-400 mr-1">
+          <span><kbd class="px-1.5 py-0.5 bg-nordic-800 text-slate-200 rounded border border-nordic-700 font-mono">Drag</kbd> Move Rack</span>
+          <span><kbd class="px-1.5 py-0.5 bg-nordic-800 text-slate-200 rounded border border-nordic-700 font-mono">R</kbd> Swap W×H</span>
+          <span><kbd class="px-1.5 py-0.5 bg-nordic-800 text-slate-200 rounded border border-nordic-700 font-mono">Right-Click</kbd> Delete / Rotate Drag</span>
+          <span><kbd class="px-1.5 py-0.5 bg-nordic-800 text-slate-200 rounded border border-nordic-700 font-mono">Ctrl+Z</kbd> Undo</span>
+        </div>
+
+        <button id="btnOpenSpecModal" class="px-3 py-1.5 rounded-lg bg-nordic-800 hover:bg-nordic-700 border border-nordic-600 text-slate-200 font-medium transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-nordic-amber" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+          </svg>
+          <span>Spec JSON</span>
+        </button>
+
+        <button id="btnExportLayout" class="px-3 py-1.5 rounded-lg bg-nordic-800 hover:bg-nordic-700 border border-nordic-600 text-slate-200 font-medium transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+          </svg>
+          <span>Export Blueprint</span>
+        </button>
+
+        <label class="px-3 py-1.5 rounded-lg bg-nordic-800 hover:bg-nordic-700 border border-nordic-600 text-slate-200 font-medium transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Import</span>
+          <input id="inputImportLayout" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE (3-Column Responsive Layout) -->
+  <main class="flex-1 max-w-[1800px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4 p-3 sm:p-4">
+
+    <!-- LEFT SIDEBAR: STORAGE CATALOG -->
+    <aside class="lg:col-span-3 bg-nordic-900 border border-nordic-800 rounded-xl flex flex-col overflow-hidden max-h-[86vh]">
+      <div class="p-3.5 border-b border-nordic-800 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-amber-200/90 flex items-center gap-2">
+            <span>Storage Catalog</span>
+            <span id="catalogCountBadge" class="text-xs px-2 py-0.5 rounded-full bg-nordic-800 text-slate-300 font-mono">33</span>
+          </h2>
+          <button id="btnClearBrush" class="text-xs text-amber-400 hover:text-amber-300 font-medium transition hidden">
+            Exit Stamp [Esc]
+          </button>
+        </div>
+
+        <!-- Search Input -->
+        <div class="relative">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Search racks, barrels, dimensions (e.g. 5x3)..."
+            class="w-full pl-9 pr-8 py-2 bg-nordic-950 border border-nordic-700 focus:border-nordic-amber rounded-lg text-xs text-slate-100 placeholder-slate-500 outline-none transition"
+          />
+          <button id="btnClearSearch" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200">
+            &times;
+          </button>
+        </div>
+
+        <!-- Category Filter Pills -->
+        <div id="categoryPills" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
+          <!-- Populated dynamically from spec -->
+        </div>
+      </div>
+
+      <!-- Storage Cards List -->
+      <div id="catalogList" class="flex-1 overflow-y-auto p-2.5 space-y-2">
+        <!-- Populated dynamically -->
+      </div>
+    </aside>
+
+    <!-- CENTER PANEL: INTERACTIVE WAREHOUSE GRID CANVAS -->
+    <section class="lg:col-span-6 bg-nordic-900 border border-nordic-800 rounded-xl flex flex-col overflow-hidden">
+      <!-- Primary Toolbar Controls -->
+      <div class="p-3 border-b border-nordic-800 bg-nordic-900/90 flex flex-wrap items-center justify-between gap-2.5">
+        <!-- Left Group: Warehouse Sections & Presets -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center bg-nordic-950 border border-nordic-700 rounded-lg p-1 text-xs">
+            <span class="px-2 text-slate-400 font-medium hidden sm:inline">Size:</span>
+            <select id="sectionSelect" class="bg-nordic-800 text-amber-100 font-medium px-2 py-1 rounded-md border border-nordic-700 outline-none cursor-pointer">
+              <option value="1">1 Section (100 tiles)</option>
+              <option value="2">2 Sections (200 tiles)</option>
+              <option value="3" selected>3 Sections (300 tiles - Max Vanilla)</option>
+              <option value="4">4 Sections (400 tiles - Modded)</option>
+              <option value="5">5 Sections (500 tiles - Modded)</option>
+            </select>
+          </div>
+
+          <!-- Preset Selector -->
+          <div class="flex items-center bg-nordic-950 border border-nordic-700 rounded-lg p-1 text-xs">
+            <span class="px-2 text-slate-400 font-medium hidden sm:inline">Preset:</span>
+            <select id="presetSelect" class="bg-nordic-800 text-amber-100 font-medium px-2 py-1 rounded-md border border-nordic-700 outline-none cursor-pointer">
+              <option value="">Presets...</option>
+              <option value="granary">Granary &amp; Kitchen (2 Sec)</option>
+              <option value="carpentry_wood">Lumber &amp; Carpentry (3 Sec)</option>
+              <option value="armory_forge">Forge, Armory &amp; Outfitter (3 Sec)</option>
+              <option value="omni_starter">Balanced Starter (1 Sec)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Right Group: Auto-Pack, Undo/Redo, Rotate, Clear -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <!-- AUTO-PACK BUTTON & STRATEGY -->
+          <div class="flex items-center rounded-lg overflow-hidden border border-emerald-500/60 shadow-sm shadow-emerald-950/50">
+            <button
+              id="btnAutoPack"
+              title="Pack all placed racks tightly using multi-pass 2D Tetris heuristics"
+              class="px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold transition flex items-center gap-1.5"
+            >
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10 3h6m-3-3v6" />
+              </svg>
+              <span>Auto-Pack Layout</span>
+            </button>
+            <select
+              id="autoPackStrategy"
+              title="Auto-Pack Optimization Goal"
+              class="bg-emerald-950/90 text-emerald-200 text-[11px] font-medium px-1.5 py-1.5 border-l border-emerald-600/50 outline-none cursor-pointer"
+            >
+              <option value="compact" selected>Tightest Fit</option>
+              <option value="category">Group Categories</option>
+            </select>
+          </div>
+
+          <!-- Undo / Redo -->
+          <div class="flex items-center bg-nordic-950 border border-nordic-700 rounded-lg overflow-hidden">
+            <button id="btnUndo" disabled title="Undo (Ctrl+Z)" class="px-2.5 py-1.5 text-xs text-slate-300 hover:bg-nordic-800 disabled:opacity-35 disabled:pointer-events-none transition">
+              ↶
+            </button>
+            <button id="btnRedo" disabled title="Redo (Ctrl+Y)" class="px-2.5 py-1.5 text-xs text-slate-300 hover:bg-nordic-800 border-l border-nordic-800 disabled:opacity-35 disabled:pointer-events-none transition">
+              ↷
+            </button>
+          </div>
+
+          <button
+            id="btnRotate"
+            title="Swap Width & Height (Shortcut: R)"
+            class="px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/50 text-amber-200 text-xs font-semibold transition flex items-center gap-1"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>[R] <strong id="rotationLabel">0°</strong></span>
+          </button>
+
+          <button
+            id="btnClearAll"
+            class="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-700/60 text-rose-200 text-xs font-medium transition"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+
+      <!-- Secondary Sub-Toolbar: Zoom & Active Mode Status -->
+      <div class="px-4 py-2 bg-nordic-950/70 border-b border-nordic-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 text-slate-400">
+          <span>Zoom:</span>
+          <input id="zoomSlider" type="range" min="20" max="44" value="28" class="w-24 accent-amber-500 cursor-pointer" />
+        </div>
+
+        <!-- Active Mode Indicator -->
+        <div id="activeStatusBanner" class="text-xs font-medium text-amber-300 flex items-center gap-2">
+          <span>Drag any rack directly on the grid, or drag/click from Catalog</span>
+        </div>
+      </div>
+
+      <!-- Scrollable Warehouse Blueprint Viewport -->
+      <div id="gridViewport" class="flex-1 overflow-auto p-4 sm:p-6 flex flex-col items-center justify-center bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] min-h-[460px]">
+        <!-- Legend & Coordinates -->
+        <div class="w-full flex items-center justify-between text-[11px] text-slate-400 mb-3 px-1 max-w-full">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-nordic-800 border border-nordic-600 inline-block"></span> Buildable Zone (5×10/sec)</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-900/40 border border-amber-700/50 inline-block"></span> Central Walkway (2×10/sec)</span>
+          </div>
+          <span id="cursorCoordDisplay" class="font-mono text-slate-400">Tile: --</span>
+        </div>
+
+        <!-- Warehouse Frame Container -->
+        <div class="relative inline-block p-3 sm:p-4 rounded-xl bg-nordic-950 border-2 border-nordic-700 shadow-2xl">
+          <div class="flex items-center">
+            <!-- Entrance Marker on Left (Section 1 Walkway) -->
+            <div class="mr-2 flex flex-col items-center justify-center text-amber-400/90 select-none" title="Main Warehouse Entrance Doors">
+              <span class="text-[10px] font-bold tracking-widest uppercase [writing-mode:vertical-rl] rotate-180">ENTRANCE</span>
+              <svg class="w-4 h-4 mt-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 12h14" />
+              </svg>
+            </div>
+
+            <!-- Interactive Grid Stage -->
+            <div id="warehouseStage" class="relative no-select">
+              <!-- Section Headers Row -->
+              <div id="sectionHeaders" class="flex mb-1 text-[11px] font-mono text-slate-400"></div>
+
+              <!-- Actual Tile Grid + Placed Racks Overlay + Ghost Overlay -->
+              <div id="gridContainer" class="relative border border-nordic-600 rounded overflow-hidden shadow-inner">
+                <div id="tileGrid" class="grid"></div>
+                <div id="placedLayer" class="absolute inset-0 pointer-events-none"></div>
+                <div id="ghostLayer" class="absolute inset-0 pointer-events-none"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Selected Placed Item Inspector Bar -->
+        <div id="selectedItemBar" class="hidden mt-4 w-full max-w-2xl bg-nordic-800/95 border border-amber-500/50 rounded-xl p-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div id="selColorDot" class="w-4 h-4 rounded-md shrink-0"></div>
+            <div>
+              <div class="text-sm font-semibold text-white flex items-center gap-2">
+                <span id="selItemName">Selected Module</span>
+                <span id="selItemDims" class="text-xs font-mono px-1.5 py-0.5 rounded bg-nordic-950 text-amber-300">3×3</span>
+              </div>
+              <p id="selItemMeta" class="text-xs text-slate-300"></p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnDuplicateSelected" title="Stamp another copy of this rack" class="px-2.5 py-1.5 rounded-lg bg-nordic-700 hover:bg-nordic-600 text-xs font-medium text-slate-100 transition">
+              + Stamp Copy
+            </button>
+            <button id="btnRotateSelected" class="px-2.5 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/40 text-xs font-medium text-amber-200 transition">
+              Swap W×H [R]
+            </button>
+            <button id="btnDeleteSelected" class="px-2.5 py-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-800 text-xs font-medium text-rose-200 transition">
+              Delete [Del]
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT SIDEBAR: BLUEPRINT SUMMARY & INSPECTOR -->
+    <aside class="lg:col-span-3 bg-nordic-900 border border-nordic-800 rounded-xl flex flex-col overflow-hidden max-h-[86vh]">
+      <div class="p-3.5 border-b border-nordic-800 flex items-center justify-between">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-amber-200/90">Blueprint Summary</h2>
+        <span id="usedSpanBadge" class="text-[11px] font-mono text-emerald-300 bg-emerald-950/70 border border-emerald-700/50 px-2 py-0.5 rounded">Span: 0 cols</span>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-3.5 space-y-4">
+        <!-- Space Efficiency Meter -->
+        <div class="bg-nordic-950/90 border border-nordic-800 rounded-xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-400">Total Warehouse Fill</span>
+            <span id="efficiencyPct" class="text-sm font-bold text-amber-300 font-mono">0.0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-nordic-800 rounded-full overflow-hidden">
+            <div id="efficiencyBar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-1 text-center">
+            <div class="bg-nordic-900 rounded-lg p-2 border border-nordic-800">
+              <div id="statUsedTiles" class="text-sm font-bold text-emerald-400 font-mono">0</div>
+              <div class="text-[10px] text-slate-400 uppercase">Used Tiles</div>
+            </div>
+            <div class="bg-nordic-900 rounded-lg p-2 border border-nordic-800">
+              <div id="statFreeTiles" class="text-sm font-bold text-slate-200 font-mono">300</div>
+              <div class="text-[10px] text-slate-400 uppercase">Open Tiles</div>
+            </div>
+            <div class="bg-nordic-900 rounded-lg p-2 border border-nordic-800">
+              <div id="statRackCount" class="text-sm font-bold text-amber-300 font-mono">0</div>
+              <div class="text-[10px] text-slate-400 uppercase">Storages</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Warehouse Structure & Build Cost -->
+        <div class="bg-nordic-950/90 border border-nordic-800 rounded-xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Structure Cost</span>
+            <span class="text-xs text-slate-400 font-mono"><span id="costSectionCount">3</span> Section(s) • <span id="workerCapLabel">2</span> Workers</span>
+          </div>
+          <div id="buildCostList" class="grid grid-cols-2 gap-2 text-xs">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Placed Modules Manifest -->
+        <div class="bg-nordic-950/90 border border-nordic-800 rounded-xl p-3.5 flex flex-col">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Placed Manifest</span>
+            <span id="manifestTotalTypes" class="text-[11px] text-slate-400">0 types</span>
+          </div>
+          <div id="manifestList" class="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+            <p class="text-xs text-slate-500 italic py-3 text-center">No storage racks placed yet.</p>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- MODAL: CUSTOM SPEC JSON VIEWER / EDITOR -->
+  <div id="specModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-nordic-900 border border-nordic-700 rounded-2xl max-w-3xl w-full flex flex-col max-h-[88vh] shadow-2xl">
+      <div class="p-4 border-b border-nordic-800 flex items-center justify-between">
+        <div>
+          <h3 class="font-nordic text-base font-bold text-amber-200">Embedded Specification (`aska_warehouse_spec.json`)</h3>
+          <p class="text-xs text-slate-400">Edit directly or upload a custom JSON spec file to dynamically update modules &amp; warehouse geometry.</p>
+        </div>
+        <button id="btnCloseSpecModal" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+      <div class="p-4 flex-1 overflow-hidden flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <label class="px-3 py-1.5 rounded-lg bg-nordic-800 hover:bg-nordic-700 border border-nordic-600 text-xs font-medium cursor-pointer transition">
+              Upload Spec JSON
+              <input id="inputUploadSpec" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+            <button id="btnDownloadSpec" class="px-3 py-1.5 rounded-lg bg-nordic-800 hover:bg-nordic-700 border border-nordic-600 text-xs font-medium transition">
+              Download Spec JSON
+            </button>
+          </div>
+          <button id="btnResetDefaultSpec" class="text-xs text-amber-400 hover:underline">Reset to Default Vanilla Spec</button>
+        </div>
+        <textarea
+          id="specTextarea"
+          spellcheck="false"
+          class="w-full flex-1 min-h-[340px] bg-nordic-950 border border-nordic-700 rounded-xl p-3 font-mono text-xs text-emerald-300 outline-none focus:border-nordic-amber resize-none"
+        ></textarea>
+        <div id="specErrorMsg" class="hidden text-xs text-rose-400 bg-rose-950/60 border border-rose-800 rounded-lg p-2"></div>
+      </div>
+      <div class="p-4 border-t border-nordic-800 flex items-center justify-end gap-2">
+        <button id="btnCancelSpec" class="px-4 py-2 rounded-lg bg-nordic-800 hover:bg-nordic-700 text-xs font-medium text-slate-300 transition">Cancel</button>
+        <button id="btnApplySpec" class="px-4 py-2 rounded-lg bg-nordic-amber hover:bg-amber-400 text-xs font-bold text-nordic-950 transition">Apply Specification</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRMATION DIALOG (No native confirm/alert) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-nordic-900 border border-nordic-700 rounded-xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <h3 id="confirmTitle" class="text-base font-bold text-amber-200">Confirm Action</h3>
+      <p id="confirmMessage" class="text-xs text-slate-300 leading-relaxed"></p>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="btnConfirmCancel" class="px-3.5 py-1.5 rounded-lg bg-nordic-800 hover:bg-nordic-700 text-xs font-medium text-slate-300">Cancel</button>
+        <button id="btnConfirmOk" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING DRAG BADGE FOR CATALOG POINTER DRAG -->
+  <div id="catalogDragProxy" class="fixed z-50 hidden pointer-events-none px-2.5 py-1 rounded-lg bg-nordic-800/95 border border-amber-400 text-amber-100 text-xs font-semibold shadow-xl"></div>
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. EMBEDDED DEFAULT SPECIFICATION DATA (aska_warehouse_spec.json)
+     *    - Schema v1.2.1: Clean exact footprints, rotation swaps W & H (0° vs 90°).
+     * =========================================================================
+     */
+    const DEFAULT_ASKA_SPEC = {
+      "schema_version": "1.2.1",
+      "game": "ASKA",
+      "description": "Vanilla ASKA warehouse grid layout and storage module specification for blueprint planners.",
+      "warehouse": {
+        "max_sections_vanilla": 3,
+        "section_length": 10,
+        "zone_depth": 5,
+        "zones_per_section": 2,
+        "walkway_width": 2,
+        "total_buildable_tiles_per_section": 100,
+        "total_buildable_tiles_max": 300,
+        "worker_capacity": 2,
+        "section_build_cost": {
+          "long_sticks": 6,
+          "sticks": 18,
+          "rope": 12,
+          "large_stone": 4,
+          "small_stone": 8
+        }
+      },
+      "categories": [
+        { "id": "food_water", "label": "Food & Water", "color": "#4E9A51" },
+        { "id": "wood", "label": "Wood & Fuel", "color": "#8D6E63" },
+        { "id": "carpentry", "label": "Carpentry", "color": "#A67B5B" },
+        { "id": "stone_metal", "label": "Stone & Metal", "color": "#607D8B" },
+        { "id": "crafting", "label": "Crafting & Resources", "color": "#7E57C2" },
+        { "id": "combat", "label": "Combat & Tools", "color": "#C62828" },
+        { "id": "clothing", "label": "Clothing & Outfits", "color": "#1976D2" },
+        { "id": "farming", "label": "Farming", "color": "#9E9D24" }
+      ],
+      "storages": [
+        {
+          "id": "water_barrel",
+          "name": "Water Barrel",
+          "category": "food_water",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true,
+          "capacity_note": "50 L of Water"
+        },
+        {
+          "id": "raw_food_silo",
+          "name": "Raw Food Silo",
+          "category": "food_water",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "meat_hunks_storage",
+          "name": "Meat Hunks Storage",
+          "category": "food_water",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "cooked_food_storage",
+          "name": "Cooked Food Storage",
+          "category": "food_water",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "fish_rack",
+          "name": "Fish Rack",
+          "category": "food_water",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "smilk_barrel",
+          "name": "Smilk Barrel",
+          "category": "food_water",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "cheese_storage",
+          "name": "Cheese Storage",
+          "category": "food_water",
+          "footprint": { "w": 2, "h": 6 },
+          "rotatable": true
+        },
+        {
+          "id": "firewood_storage",
+          "name": "Firewood Storage",
+          "category": "wood",
+          "footprint": { "w": 2, "h": 2 },
+          "rotatable": true
+        },
+        {
+          "id": "coal_storage",
+          "name": "Coal Storage",
+          "category": "wood",
+          "footprint": { "w": 2, "h": 2 },
+          "rotatable": true
+        },
+        {
+          "id": "resin_storage",
+          "name": "Resin Storage",
+          "category": "wood",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "sticks_storage",
+          "name": "Sticks Storage",
+          "category": "wood",
+          "footprint": { "w": 4, "h": 4 },
+          "rotatable": true
+        },
+        {
+          "id": "bark_storage",
+          "name": "Bark Storage",
+          "category": "wood",
+          "footprint": { "w": 4, "h": 4 },
+          "rotatable": true
+        },
+        {
+          "id": "thatch_storage",
+          "name": "Thatch Storage",
+          "category": "wood",
+          "footprint": { "w": 4, "h": 4 },
+          "rotatable": true
+        },
+        {
+          "id": "log_storage",
+          "name": "Log Storage",
+          "category": "wood",
+          "footprint": { "w": 5, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "long_stick_storage",
+          "name": "Long Stick Storage",
+          "category": "wood",
+          "footprint": { "w": 7, "h": 2 },
+          "rotatable": true
+        },
+        {
+          "id": "small_carpentry_materials",
+          "name": "Small Carpentry Materials",
+          "category": "carpentry",
+          "footprint": { "w": 4, "h": 4 },
+          "rotatable": true
+        },
+        {
+          "id": "large_carpentry_materials",
+          "name": "Large Carpentry Materials",
+          "category": "carpentry",
+          "footprint": { "w": 5, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "long_carpentry_materials",
+          "name": "Long Carpentry Materials",
+          "category": "carpentry",
+          "footprint": { "w": 8, "h": 2 },
+          "rotatable": true
+        },
+        {
+          "id": "stone_storage",
+          "name": "Stone Storage",
+          "category": "stone_metal",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "ore_and_bloom_storage",
+          "name": "Ore & Bloom Storage",
+          "category": "stone_metal",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "broken_metal_parts_storage",
+          "name": "Broken Metal Parts Storage",
+          "category": "stone_metal",
+          "footprint": { "w": 4, "h": 4 },
+          "rotatable": true
+        },
+        {
+          "id": "leather_scraps_storage",
+          "name": "Leather Scraps Storage",
+          "category": "crafting",
+          "footprint": { "w": 2, "h": 2 },
+          "rotatable": true
+        },
+        {
+          "id": "jotun_blood_storage",
+          "name": "Jotun Blood Storage",
+          "category": "crafting",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "dye_shelf",
+          "name": "Dye Shelf",
+          "category": "crafting",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "small_crafting_storage",
+          "name": "Small Crafting Storage",
+          "category": "crafting",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "crawler_resources_storage",
+          "name": "Crawler Resources Storage",
+          "category": "crafting",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "leather_and_linen_storage",
+          "name": "Leather & Linen Storage",
+          "category": "crafting",
+          "footprint": { "w": 4, "h": 4 },
+          "rotatable": true
+        },
+        {
+          "id": "arrows_storage",
+          "name": "Arrows Storage",
+          "category": "combat",
+          "footprint": { "w": 2, "h": 2 },
+          "rotatable": true
+        },
+        {
+          "id": "weapons_and_tools_rack",
+          "name": "Weapons and Tools Rack",
+          "category": "combat",
+          "footprint": { "w": 5, "h": 2 },
+          "rotatable": true
+        },
+        {
+          "id": "exploding_sack_storage",
+          "name": "Exploding Sack Storage",
+          "category": "combat",
+          "footprint": { "w": 2, "h": 6 },
+          "rotatable": true
+        },
+        {
+          "id": "outfit_storage",
+          "name": "Outfit Storage",
+          "category": "clothing",
+          "footprint": { "w": 3, "h": 3 },
+          "rotatable": true
+        },
+        {
+          "id": "clothes_storage",
+          "name": "Clothes Storage",
+          "category": "clothing",
+          "footprint": { "w": 3, "h": 6 },
+          "rotatable": true
+        },
+        {
+          "id": "seed_storage",
+          "name": "Seed Storage",
+          "category": "farming",
+          "footprint": { "w": 3, "h": 1 },
+          "rotatable": true
+        }
+      ]
+    };
+
+    /**
+     * =========================================================================
+     * 2. SAMPLE PRESET BLUEPRINTS (rotated: false = W×H, true = H×W)
+     * =========================================================================
+     */
+    const PRESETS = {
+      omni_starter: {
+        name: "Balanced Starter Warehouse (1 Section)",
+        sections: 1,
+        items: [
+          { storageId: "log_storage", x: 0, y: 2, rotated: false },
+          { storageId: "sticks_storage", x: 5, y: 1, rotated: false },
+          { storageId: "firewood_storage", x: 0, y: 0, rotated: false },
+          { storageId: "coal_storage", x: 2, y: 0, rotated: false },
+          { storageId: "seed_storage", x: 5, y: 0, rotated: false },
+          { storageId: "stone_storage", x: 0, y: 7, rotated: false },
+          { storageId: "raw_food_silo", x: 3, y: 7, rotated: false },
+          { storageId: "water_barrel", x: 6, y: 7, rotated: false },
+          { storageId: "weapons_and_tools_rack", x: 0, y: 10, rotated: false },
+          { storageId: "small_crafting_storage", x: 6, y: 9, rotated: false }
+        ]
+      },
+      granary: {
+        name: "Granary & Kitchen Supply (2 Sections)",
+        sections: 2,
+        items: [
+          { storageId: "water_barrel", x: 0, y: 2, rotated: false },
+          { storageId: "water_barrel", x: 3, y: 2, rotated: false },
+          { storageId: "smilk_barrel", x: 6, y: 2, rotated: false },
+          { storageId: "cheese_storage", x: 9, y: 3, rotated: true },
+          { storageId: "cheese_storage", x: 9, y: 0, rotated: true },
+          { storageId: "seed_storage", x: 0, y: 0, rotated: false },
+          { storageId: "seed_storage", x: 3, y: 0, rotated: false },
+          { storageId: "seed_storage", x: 6, y: 0, rotated: false },
+          { storageId: "firewood_storage", x: 16, y: 3, rotated: false },
+          { storageId: "coal_storage", x: 18, y: 3, rotated: false },
+          { storageId: "firewood_storage", x: 16, y: 0, rotated: false },
+          { storageId: "coal_storage", x: 18, y: 0, rotated: false },
+          { storageId: "raw_food_silo", x: 0, y: 7, rotated: false },
+          { storageId: "raw_food_silo", x: 3, y: 7, rotated: false },
+          { storageId: "meat_hunks_storage", x: 6, y: 7, rotated: false },
+          { storageId: "fish_rack", x: 9, y: 7, rotated: false },
+          { storageId: "cooked_food_storage", x: 12, y: 7, rotated: false },
+          { storageId: "cooked_food_storage", x: 15, y: 7, rotated: false }
+        ]
+      },
+      carpentry_wood: {
+        name: "Lumber & Carpentry Yard (3 Sections)",
+        sections: 3,
+        items: [
+          { storageId: "long_carpentry_materials", x: 0, y: 3, rotated: false },
+          { storageId: "long_carpentry_materials", x: 8, y: 3, rotated: false },
+          { storageId: "long_stick_storage", x: 16, y: 3, rotated: false },
+          { storageId: "long_stick_storage", x: 23, y: 3, rotated: false },
+          { storageId: "log_storage", x: 0, y: 0, rotated: false },
+          { storageId: "log_storage", x: 5, y: 0, rotated: false },
+          { storageId: "large_carpentry_materials", x: 10, y: 0, rotated: false },
+          { storageId: "large_carpentry_materials", x: 15, y: 0, rotated: false },
+          { storageId: "large_carpentry_materials", x: 20, y: 0, rotated: false },
+          { storageId: "log_storage", x: 25, y: 0, rotated: false },
+          { storageId: "sticks_storage", x: 0, y: 7, rotated: false },
+          { storageId: "bark_storage", x: 4, y: 7, rotated: false },
+          { storageId: "thatch_storage", x: 8, y: 7, rotated: false },
+          { storageId: "small_carpentry_materials", x: 12, y: 7, rotated: false },
+          { storageId: "small_carpentry_materials", x: 16, y: 7, rotated: false },
+          { storageId: "resin_storage", x: 20, y: 7, rotated: false },
+          { storageId: "firewood_storage", x: 24, y: 7, rotated: false },
+          { storageId: "coal_storage", x: 26, y: 7, rotated: false },
+          { storageId: "firewood_storage", x: 28, y: 7, rotated: false }
+        ]
+      },
+      armory_forge: {
+        name: "Forge, Armory & Outfitter (3 Sections)",
+        sections: 3,
+        items: [
+          { storageId: "weapons_and_tools_rack", x: 0, y: 3, rotated: false },
+          { storageId: "weapons_and_tools_rack", x: 5, y: 3, rotated: false },
+          { storageId: "weapons_and_tools_rack", x: 10, y: 3, rotated: false },
+          { storageId: "exploding_sack_storage", x: 15, y: 3, rotated: true },
+          { storageId: "clothes_storage", x: 22, y: 2, rotated: true },
+          { storageId: "arrows_storage", x: 0, y: 0, rotated: false },
+          { storageId: "arrows_storage", x: 2, y: 0, rotated: false },
+          { storageId: "coal_storage", x: 4, y: 0, rotated: false },
+          { storageId: "coal_storage", x: 6, y: 0, rotated: false },
+          { storageId: "leather_scraps_storage", x: 8, y: 0, rotated: false },
+          { storageId: "jotun_blood_storage", x: 11, y: 0, rotated: false },
+          { storageId: "dye_shelf", x: 15, y: 0, rotated: false },
+          { storageId: "outfit_storage", x: 18, y: 0, rotated: false },
+          { storageId: "ore_and_bloom_storage", x: 0, y: 7, rotated: false },
+          { storageId: "ore_and_bloom_storage", x: 3, y: 7, rotated: false },
+          { storageId: "stone_storage", x: 6, y: 7, rotated: false },
+          { storageId: "broken_metal_parts_storage", x: 9, y: 7, rotated: false },
+          { storageId: "leather_and_linen_storage", x: 13, y: 7, rotated: false },
+          { storageId: "crawler_resources_storage", x: 17, y: 7, rotated: false },
+          { storageId: "small_crafting_storage", x: 21, y: 7, rotated: false },
+          { storageId: "outfit_storage", x: 24, y: 7, rotated: false },
+          { storageId: "outfit_storage", x: 27, y: 7, rotated: false }
+        ]
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 3. APPLICATION STATE & UNDO/REDO HISTORY
+     * =========================================================================
+     */
+    const state = {
+      spec: structuredClone(DEFAULT_ASKA_SPEC),
+      sections: 3,
+      tileSize: 28,
+      selectedCategory: 'all',
+      searchQuery: '',
+
+      // Quick-stamp mode when clicking a catalog card without dragging
+      activeBrushId: null,
+      rotated: false, // false = 0° (w×h), true = 90° (h×w)
+
+      // Selected placed item on grid
+      selectedInstanceId: null,
+
+      // Direct Pointer Drag State (works seamlessly for both placed items & catalog items)
+      drag: null,
+      /*
+        state.drag = {
+          mode: 'placed' | 'catalog',
+          uid: number | null,          // placed item uid when mode === 'placed'
+          storageId: string,
+          origX: number,
+          origY: number,
+          origRotated: boolean,
+          rotated: boolean,
+          grabOffsetX: number,         // tile offset within item where pointer grabbed
+          grabOffsetY: number,
+          startClientX: number,
+          startClientY: number,
+          hasMoved: boolean,           // distinguishes click-to-select vs drag-to-move
+          targetX: number | null,
+          targetY: number | null
+        }
+      */
+
+      // Hover tile coordinates for stamp mode & status display
+      hoverTile: null,
+
+      // Flag for enabling smooth CSS animation during Auto-Pack
+      animatePack: false,
+
+      // Placed storage instances: [{ uid, storageId, x, y, rotated }]
+      placed: [],
+      nextUid: 1,
+
+      // Undo / Redo stacks
+      undoStack: [],
+      redoStack: []
+    };
+
+    const COST_LABELS = {
+      long_sticks: "Long Sticks",
+      sticks: "Sticks",
+      rope: "Rope",
+      large_stone: "Large Stone",
+      small_stone: "Small Stone"
+    };
+
+    function pushUndoSnapshot() {
+      const snap = {
+        sections: state.sections,
+        placed: structuredClone(state.placed)
+      };
+      state.undoStack.push(snap);
+      if (state.undoStack.length > 60) state.undoStack.shift();
+      state.redoStack = [];
+      updateUndoRedoButtons();
+    }
+
+    function undo() {
+      if (state.undoStack.length === 0) return;
+      state.redoStack.push({
+        sections: state.sections,
+        placed: structuredClone(state.placed)
+      });
+      const prev = state.undoStack.pop();
+      state.sections = prev.sections;
+      document.getElementById('sectionSelect').value = String(state.sections);
+      state.placed = prev.placed;
+      state.selectedInstanceId = null;
+      updateUndoRedoButtons();
+      renderWarehouseGrid();
+      updateToolbarAndStatus();
+      showToast('Undid last action', 'info');
+    }
+
+    function redo() {
+      if (state.redoStack.length === 0) return;
+      state.undoStack.push({
+        sections: state.sections,
+        placed: structuredClone(state.placed)
+      });
+      const next = state.redoStack.pop();
+      state.sections = next.sections;
+      document.getElementById('sectionSelect').value = String(state.sections);
+      state.placed = next.placed;
+      state.selectedInstanceId = null;
+      updateUndoRedoButtons();
+      renderWarehouseGrid();
+      updateToolbarAndStatus();
+      showToast('Redid action', 'info');
+    }
+
+    function updateUndoRedoButtons() {
+      document.getElementById('btnUndo').disabled = state.undoStack.length === 0;
+      document.getElementById('btnRedo').disabled = state.redoStack.length === 0;
+    }
+
+    /**
+     * =========================================================================
+     * 4. GEOMETRY & VALIDATION HELPERS
+     * =========================================================================
+     */
+    function getWarehouseDimensions() {
+      const wh = state.spec.warehouse;
+      const totalCols = wh.section_length * state.sections;
+      const totalRows = (wh.zone_depth * 2) + wh.walkway_width; // 5 + 2 + 5 = 12
+      return {
+        totalCols,
+        totalRows,
+        zoneDepth: wh.zone_depth,
+        walkwayStart: wh.zone_depth,
+        walkwayEnd: wh.zone_depth + wh.walkway_width - 1,
+        sectionLength: wh.section_length
+      };
+    }
+
+    function getStorageById(id) {
+      return state.spec.storages.find(s => s.id === id) || null;
+    }
+
+    function getCategoryMap() {
+      const map = {};
+      state.spec.categories.forEach(c => { map[c.id] = c; });
+      return map;
+    }
+
+    function isSquareStorage(storage) {
+      return storage.footprint.w === storage.footprint.h;
+    }
+
+    // Compute exact dimensions for a storage module (`rotated` is boolean)
+    function getModuleDimensions(storage, rotated) {
+      const isRot = Boolean(rotated) && Boolean(storage.rotatable !== false);
+      return {
+        w: isRot ? storage.footprint.h : storage.footprint.w,
+        h: isRot ? storage.footprint.w : storage.footprint.h
+      };
+    }
+
+    function isBuildableTile(x, y) {
+      const { totalCols, totalRows, walkwayStart, walkwayEnd } = getWarehouseDimensions();
+      if (x < 0 || x >= totalCols || y < 0 || y >= totalRows) return false;
+      if (y >= walkwayStart && y <= walkwayEnd) return false;
+      return true;
+    }
+
+    function validatePlacement(storage, x, y, rotated, ignoreUid = null) {
+      if (!storage) return { valid: false, reason: "No storage selected" };
+      const { w, h } = getModuleDimensions(storage, rotated);
+
+      for (let dy = 0; dy < h; dy++) {
+        for (let dx = 0; dx < w; dx++) {
+          if (!isBuildableTile(x + dx, y + dy)) {
+            return { valid: false, reason: "Outside buildable zone or overlaps walkway" };
+          }
+        }
+      }
+
+      for (const item of state.placed) {
+        if (ignoreUid !== null && item.uid === ignoreUid) continue;
+        const otherStorage = getStorageById(item.storageId);
+        if (!otherStorage) continue;
+        const otherDims = getModuleDimensions(otherStorage, item.rotated);
+
+        const overlapX = x < (item.x + otherDims.w) && (x + w) > item.x;
+        const overlapY = y < (item.y + otherDims.h) && (y + h) > item.y;
+        if (overlapX && overlapY) {
+          return { valid: false, reason: `Overlaps ${otherStorage.name}` };
+        }
+      }
+
+      return { valid: true, reason: "Valid" };
+    }
+
+    // Auto-pick a valid rotation if default orientation exceeds zone depth 5 (e.g., 2x6 Cheese Storage -> 6x2)
+    function getBestInitialRotation(storage, preferCurrent = false) {
+      const zoneDepth = state.spec.warehouse.zone_depth;
+      const desired = preferCurrent ? state.rotated : false;
+      const d1 = getModuleDimensions(storage, desired);
+      if (d1.h <= zoneDepth) return desired;
+      const d2 = getModuleDimensions(storage, !desired);
+      if (d2.h <= zoneDepth) return !desired;
+      return desired;
+    }
+
+    /**
+     * =========================================================================
+     * 5. HEURISTIC 2D BIN-PACKING AUTO-SORTER ("Auto-Pack Layout")
+     * =========================================================================
+     * Packs all currently placed items tightly across the two 5 × (10*sections)
+     * buildable zones using multiple deterministic + randomized passes in <30ms.
+     */
+    function runAutoPack() {
+      if (state.placed.length === 0) {
+        showToast('Place some storage modules first before auto-packing!', 'info');
+        return;
+      }
+
+      const strategy = document.getElementById('autoPackStrategy').value || 'compact';
+      const { totalCols, zoneDepth, walkwayEnd, sectionLength } = getWarehouseDimensions();
+      const zoneOffsets = [0, walkwayEnd + 1]; // Top zone starts at y=0, Bottom zone starts at y=7
+
+      // Prepare item descriptors
+      const itemsToPack = state.placed.map((inst) => {
+        const st = getStorageById(inst.storageId);
+        const d0 = getModuleDimensions(st, false);
+        const d1 = getModuleDimensions(st, true);
+        const orientations = [];
+        if (d0.h <= zoneDepth && d0.w <= totalCols) {
+          orientations.push({ rotated: false, w: d0.w, h: d0.h });
+        }
+        if ((d1.w !== d0.w || d1.h !== d0.h) && st.rotatable !== false) {
+          if (d1.h <= zoneDepth && d1.w <= totalCols) {
+            orientations.push({ rotated: true, w: d1.w, h: d1.h });
+          }
+        }
+        // Fallback if modded item is deeper than zoneDepth
+        if (orientations.length === 0) {
+          orientations.push({ rotated: Boolean(inst.rotated), w: d0.w, h: d0.h });
+        }
+        const area = d0.w * d0.h;
+        const maxSide = Math.max(d0.w, d0.h);
+        const minSide = Math.min(d0.w, d0.h);
+        const exactDepthFit = orientations.some(o => o.h === zoneDepth) ? 1 : 0;
+
+        return {
+          uid: inst.uid,
+          storageId: inst.storageId,
+          category: st.category,
+          area,
+          maxSide,
+          minSide,
+          exactDepthFit,
+          orientations
+        };
+      });
+
+      // Deterministic category rank for category-clustered sorting
+      const catOrder = {};
+      state.spec.categories.forEach((c, idx) => { catOrder[c.id] = idx; });
+
+      // Build candidate sorting orders (~42 fast passes)
+      const candidateOrders = [];
+
+      // Pass 0: Exact 5-depth fitters & widest/largest area first
+      candidateOrders.push([...itemsToPack].sort((a, b) =>
+        (b.exactDepthFit - a.exactDepthFit) ||
+        (b.area - a.area) ||
+        (b.maxSide - a.maxSide) ||
+        a.storageId.localeCompare(b.storageId)
+      ));
+
+      // Pass 1: Area descending -> Longest side descending
+      candidateOrders.push([...itemsToPack].sort((a, b) =>
+        (b.area - a.area) || (b.maxSide - a.maxSide) || (b.minSide - a.minSide)
+      ));
+
+      // Pass 2: Longest side descending -> Area descending (great for 8x2 & 7x2 lumber racks)
+      candidateOrders.push([...itemsToPack].sort((a, b) =>
+        (b.maxSide - a.maxSide) || (b.area - a.area) || (b.minSide - a.minSide)
+      ));
+
+      // Pass 3: Thickest minSide descending (4x4s first, then 5x3s, 3x3s, 8x2s, 2x2s, 3x1s)
+      candidateOrders.push([...itemsToPack].sort((a, b) =>
+        (b.minSide - a.minSide) || (b.area - a.area) || (b.maxSide - a.maxSide)
+      ));
+
+      // Pass 4: Category grouped -> Area descending
+      candidateOrders.push([...itemsToPack].sort((a, b) =>
+        ((catOrder[a.category] ?? 99) - (catOrder[b.category] ?? 99)) ||
+        (b.area - a.area) ||
+        (b.maxSide - a.maxSide)
+      ));
+
+      // Passes 5..40: Randomized perturbations weighted toward large/awkward pieces first
+      let rngSeed = 133742;
+      const nextRand = () => {
+        rngSeed = (rngSeed * 1664525 + 1013904223) >>> 0;
+        return rngSeed / 4294967296;
+      };
+
+      for (let p = 0; p < 36; p++) {
+        const groupWeight = (strategy === 'category' || p % 3 === 0) ? 18 : 0;
+        const jitter = 6 + (p % 10) * 1.8;
+        const arr = [...itemsToPack].map(it => ({
+          it,
+          key: (it.area * 2.4) + (it.maxSide * 3.1) + (it.exactDepthFit * 5)
+               - ((catOrder[it.category] ?? 0) * groupWeight)
+               + (nextRand() - 0.5) * jitter
+        }));
+        arr.sort((a, b) => b.key - a.key);
+        candidateOrders.push(arr.map(x => x.it));
+      }
+
+      // Fast 2-Zone Grid Packer Evaluator
+      // Grid representation: 2 zones, each `zoneDepth` rows × `totalCols` cols storing category string or null
+      const evaluateOrder = (orderedItems, seamStrict) => {
+        const grids = [
+          Array.from({ length: zoneDepth }, () => new Array(totalCols).fill(null)),
+          Array.from({ length: zoneDepth }, () => new Array(totalCols).fill(null))
+        ];
+
+        const placements = [];
+        let maxColUsed = 0;
+
+        for (const item of orderedItems) {
+          let bestChoice = null;
+          let bestScore = -Infinity;
+
+          for (let z = 0; z < 2; z++) {
+            const g = grids[z];
+            for (const orient of item.orientations) {
+              const w = orient.w;
+              const h = orient.h;
+              const maxX = totalCols - w;
+              const maxY = zoneDepth - h;
+
+              for (let x = 0; x <= maxX; x++) {
+                // Optional seam preference on some passes
+                const crossesSeam = Math.floor(x / sectionLength) !== Math.floor((x + w - 1) / sectionLength);
+
+                for (let y = 0; y <= maxY; y++) {
+                  // Quick collision check
+                  let blocked = false;
+                  for (let dy = 0; dy < h && !blocked; dy++) {
+                    const row = g[y + dy];
+                    for (let dx = 0; dx < w; dx++) {
+                      if (row[x + dx] !== null) {
+                        blocked = true;
+                        break;
+                      }
+                    }
+                  }
+                  if (blocked) continue;
+
+                  // Score this candidate placement (Higher = better)
+                  const rightEdge = x + w;
+
+                  // 1. Primary force: pack tightly toward Entrance (small x & small rightEdge)
+                  let score = -(x * 26) - (rightEdge * 14);
+
+                  // 2. Contact / Adjacency bonus (Tetris flushness along all 4 sides)
+                  let touchedEdges = 0;
+                  let sameCatTouches = 0;
+
+                  // Top & bottom borders of rectangle
+                  for (let dx = 0; dx < w; dx++) {
+                    if (y === 0) {
+                      touchedEdges += 1.2;
+                    } else if (g[y - 1][x + dx] !== null) {
+                      touchedEdges += 1.5;
+                      if (g[y - 1][x + dx] === item.category) sameCatTouches++;
+                    }
+
+                    if (y + h === zoneDepth) {
+                      touchedEdges += 1.2;
+                    } else if (g[y + h][x + dx] !== null) {
+                      touchedEdges += 1.5;
+                      if (g[y + h][x + dx] === item.category) sameCatTouches++;
+                    }
+                  }
+
+                  // Left & right borders of rectangle
+                  for (let dy = 0; dy < h; dy++) {
+                    if (x === 0) {
+                      touchedEdges += 1.6;
+                    } else if (g[y + dy][x - 1] !== null) {
+                      touchedEdges += 1.8;
+                      if (g[y + dy][x - 1] === item.category) sameCatTouches++;
+                    }
+
+                    if (x + w === totalCols) {
+                      touchedEdges += 1.0;
+                    } else if (g[y + dy][x + w] !== null) {
+                      touchedEdges += 1.5;
+                      if (g[y + dy][x + w] === item.category) sameCatTouches++;
+                    }
+                  }
+
+                  score += touchedEdges * 9.5;
+
+                  // 3. Penalize leaving awkward 1-tile vertical slivers in the 5-deep zone
+                  //    (unless a Seed Storage 3x1 exists, 1-tile gaps are often dead space)
+                  const remAbove = y;
+                  const remBelow = zoneDepth - (y + h);
+                  if (remAbove === 1) score -= 22;
+                  if (remBelow === 1) score -= 22;
+                  if (remAbove === 0 && remBelow === 0) score += 28; // Perfect 5-tile full-depth column!
+
+                  // 4. Slight bonus for aligning cleanly with 10-tile section seams
+                  if (crossesSeam && seamStrict) score -= 18;
+                  if ((x % sectionLength) === 0) score += 4;
+                  if (((x + w) % sectionLength) === 0) score += 6;
+
+                  // 5. Category clustering affinity
+                  const catWeight = strategy === 'category' ? 42 : 7;
+                  score += sameCatTouches * catWeight;
+
+                  // If strategy is 'category', also reward placing same category in the same zone
+                  if (strategy === 'category') {
+                    const preferredZone = (catOrder[item.category] ?? 0) % 2;
+                    if (z === preferredZone) score += 32;
+                  }
+
+                  if (score > bestScore) {
+                    bestScore = score;
+                    bestChoice = { z, x, y, rotated: orient.rotated, w, h };
+                  }
+                }
+              }
+            }
+          }
+
+          if (bestChoice) {
+            const g = grids[bestChoice.z];
+            for (let dy = 0; dy < bestChoice.h; dy++) {
+              for (let dx = 0; dx < bestChoice.w; dx++) {
+                g[bestChoice.y + dy][bestChoice.x + dx] = item.category;
+              }
+            }
+            if (bestChoice.x + bestChoice.w > maxColUsed) {
+              maxColUsed = bestChoice.x + bestChoice.w;
+            }
+            placements.push({
+              uid: item.uid,
+              storageId: item.storageId,
+              x: bestChoice.x,
+              y: zoneOffsets[bestChoice.z] + bestChoice.y,
+              rotated: bestChoice.rotated
+            });
+          }
+        }
+
+        // Global layout quality evaluation across the entire solution
+        // Higher globalQuality wins:
+        // 1. Must place as many items as possible (100% placement heavily prioritized)
+        // 2. Minimize overall horizontal span (`maxColUsed`) so unoccupied tail of warehouse stays wide open
+        // 3. Maximize contiguous open 2x2 blocks & minimize isolated 1x1 dead holes inside the active span
+        let deadSingleHoles = 0;
+        let categoryAdjacencies = 0;
+
+        for (let z = 0; z < 2; z++) {
+          const g = grids[z];
+          for (let y = 0; y < zoneDepth; y++) {
+            for (let x = 0; x < maxColUsed; x++) {
+              const cell = g[y][x];
+              if (cell === null) {
+                const upBlocked = (y === 0) || g[y - 1][x] !== null;
+                const dnBlocked = (y === zoneDepth - 1) || g[y + 1][x] !== null;
+                const lfBlocked = (x === 0) || g[y][x - 1] !== null;
+                const rtBlocked = (x + 1 < totalCols) && g[y][x + 1] !== null;
+                const closedSides = (upBlocked ? 1 : 0) + (dnBlocked ? 1 : 0) + (lfBlocked ? 1 : 0) + (rtBlocked ? 1 : 0);
+                if (closedSides >= 3) deadSingleHoles += closedSides;
+              } else {
+                if (x + 1 < maxColUsed && g[y][x + 1] === cell) categoryAdjacencies++;
+                if (y + 1 < zoneDepth && g[y + 1][x] === cell) categoryAdjacencies++;
+              }
+            }
+          }
+        }
+
+        const catGlobalWeight = strategy === 'category' ? 18 : 2;
+        const globalQuality =
+          (placements.length * 1_000_000)
+          - (maxColUsed * 650)
+          - (deadSingleHoles * 35)
+          + (categoryAdjacencies * catGlobalWeight);
+
+        return { placements, maxColUsed, globalQuality };
+      };
+
+      let bestSolution = null;
+      candidateOrders.forEach((ord, idx) => {
+        const sol = evaluateOrder(ord, idx % 4 === 0);
+        if (!bestSolution || sol.globalQuality > bestSolution.globalQuality) {
+          bestSolution = sol;
+        }
+      });
+
+      if (!bestSolution || bestSolution.placements.length === 0) {
+        showToast('Could not find a valid auto-pack arrangement.', 'error');
+        return;
+      }
+
+      pushUndoSnapshot();
+
+      const placedMap = new Map(bestSolution.placements.map(p => [p.uid, p]));
+      let packedCount = 0;
+      state.placed = state.placed
+        .filter(item => placedMap.has(item.uid))
+        .map(item => {
+          packedCount++;
+          return placedMap.get(item.uid);
+        });
+
+      // Trigger smooth slide animation
+      state.animatePack = true;
+      renderPlacedLayer();
+      setTimeout(() => { state.animatePack = false; }, 340);
+
+      // Compute density within used span
+      let totalUsedArea = 0;
+      state.placed.forEach(p => {
+        const st = getStorageById(p.storageId);
+        const dims = getModuleDimensions(st, p.rotated);
+        totalUsedArea += dims.w * dims.h;
+      });
+      const spanTiles = Math.max(1, bestSolution.maxColUsed * zoneDepth * 2);
+      const spanDensity = Math.min(100, (totalUsedArea / spanTiles) * 100).toFixed(0);
+
+      showToast(
+        `Auto-packed ${packedCount} racks into ${bestSolution.maxColUsed} cols (${spanDensity}% span density) — Ctrl+Z to undo`,
+        'success'
+      );
+    }
+
+    /**
+     * =========================================================================
+     * 6. UI RENDERING FUNCTIONS
+     * =========================================================================
+     */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-nordic-800 border-amber-500/60 text-amber-100',
+        success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-100',
+        error: 'bg-rose-950/95 border-rose-500/60 text-rose-100'
+      };
+      toast.className = `px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-medium transition-all duration-300 pointer-events-auto ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    function askConfirmation(title, message, onConfirm) {
+      const modal = document.getElementById('confirmModal');
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      modal.classList.remove('hidden');
+
+      const btnOk = document.getElementById('btnConfirmOk');
+      const btnCancel = document.getElementById('btnConfirmCancel');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        btnOk.onclick = null;
+        btnCancel.onclick = null;
+      };
+
+      btnOk.onclick = () => { cleanup(); onConfirm(); };
+      btnCancel.onclick = () => cleanup();
+    }
+
+    function renderCategoryPills() {
+      const container = document.getElementById('categoryPills');
+      container.innerHTML = '';
+
+      const createPill = (id, label, color = null) => {
+        const active = state.selectedCategory === id;
+        const btn = document.createElement('button');
+        btn.className = `px-2.5 py-1 rounded-full text-[11px] font-medium transition flex items-center gap-1.5 border ${
+          active
+            ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
+            : 'bg-nordic-950 border-nordic-800 text-slate-400 hover:text-slate-200 hover:border-nordic-700'
+        }`;
+        if (color) {
+          const dot = document.createElement('span');
+          dot.className = 'w-2 h-2 rounded-full shrink-0';
+          dot.style.backgroundColor = color;
+          btn.appendChild(dot);
+        }
+        const span = document.createElement('span');
+        span.textContent = label;
+        btn.appendChild(span);
+
+        btn.addEventListener('click', () => {
+          state.selectedCategory = id;
+          renderCategoryPills();
+          renderCatalogList();
+        });
+        return btn;
+      };
+
+      container.appendChild(createPill('all', 'All'));
+      state.spec.categories.forEach(cat => {
+        container.appendChild(createPill(cat.id, cat.label, cat.color));
+      });
+    }
+
+    function renderCatalogList() {
+      const container = document.getElementById('catalogList');
+      const catMap = getCategoryMap();
+      const q = state.searchQuery.trim().toLowerCase();
+
+      const filtered = state.spec.storages.filter(st => {
+        if (state.selectedCategory !== 'all' && st.category !== state.selectedCategory) return false;
+        if (!q) return true;
+        const dimStr = `${st.footprint.w}x${st.footprint.h}`;
+        const revDimStr = `${st.footprint.h}x${st.footprint.w}`;
+        const catLabel = catMap[st.category]?.label?.toLowerCase() || '';
+        return (
+          st.name.toLowerCase().includes(q) ||
+          dimStr.includes(q) ||
+          revDimStr.includes(q) ||
+          catLabel.includes(q)
+        );
+      });
+
+      document.getElementById('catalogCountBadge').textContent = filtered.length;
+      container.innerHTML = '';
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500 text-center py-8 italic">No storage modules match your filter.</p>`;
+        return;
+      }
+
+      filtered.forEach(st => {
+        const cat = catMap[st.category] || { label: st.category, color: '#64748b' };
+        const isSelected = state.activeBrushId === st.id;
+        const square = isSquareStorage(st);
+
+        const card = document.createElement('div');
+        card.className = `group p-2.5 rounded-xl border transition cursor-grab active:cursor-grabbing no-select flex items-center justify-between gap-3 ${
+          isSelected
+            ? 'bg-amber-500/15 border-amber-400 shadow-md shadow-amber-950/30'
+            : 'bg-nordic-950/80 border-nordic-800 hover:border-nordic-600 hover:bg-nordic-800/40'
+        }`;
+
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'min-w-0 flex-1';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'flex items-center gap-1.5 flex-wrap';
+        titleRow.innerHTML = `
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${cat.color}"></span>
+          <span class="text-xs font-semibold text-slate-100 truncate">${st.name}</span>
+        `;
+
+        const badgeRow = document.createElement('div');
+        badgeRow.className = 'flex items-center flex-wrap gap-1.5 mt-1.5';
+        badgeRow.innerHTML = `
+          <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-nordic-900 border border-nordic-700 text-slate-200">${st.footprint.w}×${st.footprint.h}</span>
+          ${!square && st.rotatable !== false ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-nordic-900/70 text-slate-400" title="Can swap W×H">${st.footprint.h}×${st.footprint.w}</span>` : ''}
+          ${st.capacity_note ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-950/60 border border-sky-800/50 text-sky-300">${st.capacity_note}</span>` : ''}
+        `;
+
+        infoDiv.appendChild(titleRow);
+        infoDiv.appendChild(badgeRow);
+
+        if (st.placement_note) {
+          const noteP = document.createElement('p');
+          noteP.className = 'text-[10px] text-amber-300/80 mt-1 leading-tight';
+          noteP.textContent = st.placement_note;
+          infoDiv.appendChild(noteP);
+        }
+
+        // Right Mini Proportional Preview (clean colored proportional rectangle)
+        const previewBox = document.createElement('div');
+        previewBox.className = 'w-12 h-12 rounded-lg bg-nordic-900 border border-nordic-800 flex items-center justify-center shrink-0 p-1';
+        const scale = 4;
+
+        const innerShape = document.createElement('div');
+        innerShape.className = 'rounded-[2px] shadow-sm border border-white/25';
+        innerShape.style.width = `${Math.min(38, st.footprint.w * scale + 2)}px`;
+        innerShape.style.height = `${Math.min(38, st.footprint.h * scale + 2)}px`;
+        innerShape.style.backgroundColor = cat.color;
+
+        previewBox.appendChild(innerShape);
+
+        card.appendChild(infoDiv);
+        card.appendChild(previewBox);
+
+        // Unified Pointer Down: supports BOTH direct drag onto grid AND click-to-stamp
+        card.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          const initRot = getBestInitialRotation(st, false);
+          const dims = getModuleDimensions(st, initRot);
+
+          state.drag = {
+            mode: 'catalog',
+            uid: null,
+            storageId: st.id,
+            origX: 0,
+            origY: 0,
+            origRotated: initRot,
+            rotated: initRot,
+            grabOffsetX: Math.floor(dims.w / 2),
+            grabOffsetY: Math.floor(dims.h / 2),
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            hasMoved: false,
+            targetX: null,
+            targetY: null
+          };
+        });
+
+        container.appendChild(card);
+      });
+    }
+
+    function renderWarehouseGrid() {
+      const { totalCols, totalRows, walkwayStart, walkwayEnd, sectionLength } = getWarehouseDimensions();
+      const ts = state.tileSize;
+
+      // 1. Section headers
+      const headersEl = document.getElementById('sectionHeaders');
+      headersEl.innerHTML = '';
+      for (let s = 1; s <= state.sections; s++) {
+        const secDiv = document.createElement('div');
+        secDiv.style.width = `${sectionLength * ts}px`;
+        secDiv.className = `flex items-center justify-between px-2 py-0.5 ${s < state.sections ? 'border-r border-dashed border-amber-500/40' : ''}`;
+        const isModded = s > state.spec.warehouse.max_sections_vanilla;
+        secDiv.innerHTML = `
+          <span class="font-semibold text-amber-200/80">SECTION ${s} ${isModded ? '<span class="text-rose-400">(MOD)</span>' : ''}</span>
+          <span class="text-[10px] text-slate-500">10×12</span>
+        `;
+        headersEl.appendChild(secDiv);
+      }
+
+      // 2. Tile Grid cells
+      const tileGrid = document.getElementById('tileGrid');
+      tileGrid.style.gridTemplateColumns = `repeat(${totalCols}, ${ts}px)`;
+      tileGrid.style.gridTemplateRows = `repeat(${totalRows}, ${ts}px)`;
+      tileGrid.innerHTML = '';
+
+      for (let y = 0; y < totalRows; y++) {
+        const isWalkway = (y >= walkwayStart && y <= walkwayEnd);
+        for (let x = 0; x < totalCols; x++) {
+          const cell = document.createElement('div');
+          const isSectionSeam = ((x + 1) % sectionLength === 0) && (x + 1 < totalCols);
+
+          let classes = 'box-border transition-colors duration-75 ';
+          if (isWalkway) {
+            classes += 'walkway-pattern border-r border-b border-amber-900/20 ';
+            if (y === walkwayStart) classes += 'border-t-2 border-t-amber-700/50 ';
+            if (y === walkwayEnd) classes += 'border-b-2 border-b-amber-700/50 ';
+          } else {
+            classes += 'bg-nordic-900/90 hover:bg-nordic-800/80 border-r border-b border-nordic-800/90 ';
+          }
+
+          if (isSectionSeam) {
+            classes += '!border-r-2 !border-r-amber-500/40 ';
+          }
+
+          cell.className = classes;
+          cell.dataset.x = x;
+          cell.dataset.y = y;
+
+          if (isWalkway && x % 5 === 2 && y === walkwayStart) {
+            cell.innerHTML = `<div class="w-1 h-1 rounded-full bg-amber-500/25 m-auto mt-[25px]"></div>`;
+          }
+
+          tileGrid.appendChild(cell);
+        }
+      }
+
+      renderPlacedLayer();
+      renderGhostPreview();
+    }
+
+    // Render Placed Storage Modules on Overlay Layer
+    function renderPlacedLayer() {
+      const layer = document.getElementById('placedLayer');
+      layer.innerHTML = '';
+      const ts = state.tileSize;
+      const catMap = getCategoryMap();
+
+      state.placed.forEach(item => {
+        const st = getStorageById(item.storageId);
+        if (!st) return;
+
+        const isBeingDragged = state.drag && state.drag.mode === 'placed' && state.drag.hasMoved && state.drag.uid === item.uid;
+        const isSelected = state.selectedInstanceId === item.uid && !isBeingDragged;
+
+        const cat = catMap[st.category] || { color: '#64748b' };
+        const dims = getModuleDimensions(st, item.rotated);
+        const square = isSquareStorage(st);
+
+        const el = document.createElement('div');
+        el.style.left = `${item.x * ts}px`;
+        el.style.top = `${item.y * ts}px`;
+        el.style.width = `${dims.w * ts}px`;
+        el.style.height = `${dims.h * ts}px`;
+
+        el.className = `group absolute pointer-events-auto cursor-grab active:cursor-grabbing flex items-center justify-center p-[1.5px] ${
+          state.animatePack ? 'placed-item-anim' : ''
+        } ${
+          isBeingDragged ? 'opacity-20 scale-95' : 'opacity-100'
+        }`;
+
+        const body = document.createElement('div');
+        body.style.backgroundColor = `${cat.color}de`;
+        body.className = `w-full h-full relative rounded-[5px] border flex flex-col items-center justify-center text-center overflow-hidden px-1 shadow-md select-none ${
+          isSelected
+            ? 'ring-2 ring-amber-300 border-white z-20'
+            : 'border-white/25 hover:border-white/75'
+        }`;
+
+        // Module Label & Dimensions
+        const showFullText = (dims.w * ts >= 50) && (dims.h * ts >= 34);
+        const labelEl = document.createElement('div');
+        labelEl.className = 'text-[10px] font-bold text-white leading-tight drop-shadow line-clamp-2 pointer-events-none';
+        labelEl.textContent = showFullText ? st.name : st.name.split(' ').map(w => w[0]).join('');
+        body.appendChild(labelEl);
+
+        if (dims.h * ts >= 48 && dims.w * ts >= 48) {
+          const dimTag = document.createElement('span');
+          dimTag.className = 'text-[9px] font-mono text-white/85 mt-0.5 pointer-events-none';
+          dimTag.textContent = `${dims.w}×${dims.h}`;
+          body.appendChild(dimTag);
+        }
+
+        // Quick inline hover/selection action icons (Rotate if non-square + Delete ×)
+        const actionStrip = document.createElement('div');
+        actionStrip.className = `absolute top-0.5 right-0.5 flex items-center gap-0.5 ${
+          isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+        } transition-opacity`;
+
+        if (!square && st.rotatable !== false && (dims.w * ts >= 44)) {
+          const btnRot = document.createElement('button');
+          btnRot.type = 'button';
+          btnRot.title = 'Swap W×H [R]';
+          btnRot.className = 'w-4 h-4 rounded bg-nordic-950/80 hover:bg-amber-500 hover:text-nordic-950 text-amber-200 text-[10px] leading-none flex items-center justify-center shadow';
+          btnRot.textContent = '↻';
+          btnRot.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+          btnRot.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            state.selectedInstanceId = item.uid;
+            rotateActiveOrSelected();
+          });
+          actionStrip.appendChild(btnRot);
+        }
+
+        const btnDel = document.createElement('button');
+        btnDel.type = 'button';
+        btnDel.title = 'Delete [Right-Click / Del]';
+        btnDel.className = 'w-4 h-4 rounded bg-nordic-950/80 hover:bg-rose-600 text-rose-200 hover:text-white text-[11px] leading-none flex items-center justify-center shadow';
+        btnDel.textContent = '×';
+        btnDel.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        btnDel.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          removePlacedItem(item.uid);
+        });
+        actionStrip.appendChild(btnDel);
+        body.appendChild(actionStrip);
+
+        el.title = `${st.name} (${dims.w}×${dims.h})\nDrag to move • Press R to rotate • Right-click to delete`;
+        el.appendChild(body);
+
+        // Direct Pointer Down on Placed Module -> Instant Drag-Ready!
+        el.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return; // left click only
+          e.stopPropagation();
+          e.preventDefault();
+
+          const gridRect = document.getElementById('gridContainer').getBoundingClientRect();
+          const pointerTileX = Math.floor((e.clientX - gridRect.left) / state.tileSize);
+          const pointerTileY = Math.floor((e.clientY - gridRect.top) / state.tileSize);
+
+          const grabOffsetX = Math.max(0, Math.min(dims.w - 1, pointerTileX - item.x));
+          const grabOffsetY = Math.max(0, Math.min(dims.h - 1, pointerTileY - item.y));
+
+          state.drag = {
+            mode: 'placed',
+            uid: item.uid,
+            storageId: item.storageId,
+            origX: item.x,
+            origY: item.y,
+            origRotated: Boolean(item.rotated),
+            rotated: Boolean(item.rotated),
+            grabOffsetX,
+            grabOffsetY,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            hasMoved: false,
+            targetX: item.x,
+            targetY: item.y
+          };
+        });
+
+        // Right-click placed item (when not mid-drag): quick delete with undo support
+        el.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (state.drag && state.drag.hasMoved) return;
+          removePlacedItem(item.uid);
+        });
+
+        layer.appendChild(el);
+      });
+
+      updateSelectedItemInspector();
+      updateSummaryAndStats();
+    }
+
+    // Render Live Snapped Ghost Preview (for BOTH active drag AND stamp brush mode)
+    function renderGhostPreview() {
+      const ghostLayer = document.getElementById('ghostLayer');
+      ghostLayer.innerHTML = '';
+
+      let activeStorage = null;
+      let anchorX = null;
+      let anchorY = null;
+      let isRotated = false;
+      let ignoreUid = null;
+
+      if (state.drag && state.drag.hasMoved) {
+        if (state.drag.targetX === null || state.drag.targetY === null) return;
+        activeStorage = getStorageById(state.drag.storageId);
+        anchorX = state.drag.targetX;
+        anchorY = state.drag.targetY;
+        isRotated = state.drag.rotated;
+        ignoreUid = state.drag.mode === 'placed' ? state.drag.uid : null;
+      } else if (state.activeBrushId && state.hoverTile) {
+        activeStorage = getStorageById(state.activeBrushId);
+        if (!activeStorage) return;
+        isRotated = state.rotated;
+        const dims = getModuleDimensions(activeStorage, isRotated);
+        anchorX = Math.max(0, state.hoverTile.x - Math.floor(dims.w / 2));
+        anchorY = Math.max(0, state.hoverTile.y - Math.floor(dims.h / 2));
+      } else {
+        return;
+      }
+
+      if (!activeStorage) return;
+
+      const ts = state.tileSize;
+      const dims = getModuleDimensions(activeStorage, isRotated);
+      const check = validatePlacement(activeStorage, anchorX, anchorY, isRotated, ignoreUid);
+
+      const ghost = document.createElement('div');
+      ghost.style.left = `${anchorX * ts}px`;
+      ghost.style.top = `${anchorY * ts}px`;
+      ghost.style.width = `${dims.w * ts}px`;
+      ghost.style.height = `${dims.h * ts}px`;
+
+      ghost.className = `absolute rounded-md border-2 flex items-center justify-center text-[10px] font-bold px-1 text-center ${
+        check.valid
+          ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100 shadow-lg shadow-emerald-950/50'
+          : 'border-rose-500 bg-rose-500/30 text-rose-100'
+      }`;
+      ghost.textContent = `${activeStorage.name} (${dims.w}×${dims.h})`;
+
+      ghostLayer.appendChild(ghost);
+    }
+
+    function updateToolbarAndStatus() {
+      const currentRot = (state.drag && state.drag.hasMoved) ? state.drag.rotated : state.rotated;
+      document.getElementById('rotationLabel').textContent = currentRot ? '90°' : '0°';
+
+      const clearBrushBtn = document.getElementById('btnClearBrush');
+      const statusBanner = document.getElementById('activeStatusBanner');
+
+      if (state.drag && state.drag.hasMoved) {
+        const st = getStorageById(state.drag.storageId);
+        const dims = st ? getModuleDimensions(st, state.drag.rotated) : { w: 0, h: 0 };
+        statusBanner.innerHTML = `<span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400 text-sky-200">Dragging <strong>${st ? st.name : ''}</strong> (${dims.w}×${dims.h}) — Press <strong>R</strong> or Right-Click to rotate</span>`;
+        clearBrushBtn.classList.add('hidden');
+      } else if (state.activeBrushId) {
+        const st = getStorageById(state.activeBrushId);
+        const dims = st ? getModuleDimensions(st, state.rotated) : { w: 0, h: 0 };
+        statusBanner.innerHTML = `<span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400 text-amber-200">Stamp Mode: <strong>${st ? st.name : ''}</strong> (${dims.w}×${dims.h}) — Click grid to place • Esc to exit</span>`;
+        clearBrushBtn.classList.remove('hidden');
+      } else if (state.selectedInstanceId !== null) {
+        const item = state.placed.find(i => i.uid === state.selectedInstanceId);
+        const st = item ? getStorageById(item.storageId) : null;
+        statusBanner.innerHTML = `<span class="text-slate-300">Selected <strong class="text-amber-300">${st ? st.name : ''}</strong> — Drag anywhere to move, <strong>R</strong> to swap W×H, <strong>Del</strong> to remove</span>`;
+        clearBrushBtn.classList.add('hidden');
+      } else {
+        statusBanner.innerHTML = `<span class="text-slate-400">Drag any rack directly on the grid, or drag/click from Catalog</span>`;
+        clearBrushBtn.classList.add('hidden');
+      }
+    }
+
+    function updateSelectedItemInspector() {
+      const bar = document.getElementById('selectedItemBar');
+      if (state.selectedInstanceId === null || (state.drag && state.drag.hasMoved)) {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      const item = state.placed.find(i => i.uid === state.selectedInstanceId);
+      if (!item) {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      const st = getStorageById(item.storageId);
+      const cat = getCategoryMap()[st.category] || { label: st.category, color: '#64748b' };
+      const dims = getModuleDimensions(st, item.rotated);
+      const square = isSquareStorage(st);
+
+      bar.classList.remove('hidden');
+      document.getElementById('selColorDot').style.backgroundColor = cat.color;
+      document.getElementById('selItemName').textContent = st.name;
+      document.getElementById('selItemDims').textContent = `${dims.w}×${dims.h}`;
+
+      const rotateBtn = document.getElementById('btnRotateSelected');
+      rotateBtn.classList.toggle('hidden', square || st.rotatable === false);
+
+      const zoneName = item.y < state.spec.warehouse.zone_depth ? 'Top Zone' : 'Bottom Zone';
+      const secNum = Math.floor(item.x / state.spec.warehouse.section_length) + 1;
+      document.getElementById('selItemMeta').textContent = `Section ${secNum} • ${zoneName} • Tile (${item.x}, ${item.y}) • Drag directly to reposition`;
+    }
+
+    function updateSummaryAndStats() {
+      const wh = state.spec.warehouse;
+      const totalBuildable = wh.total_buildable_tiles_per_section * state.sections;
+
+      let usedTiles = 0;
+      let maxColSpan = 0;
+      const tally = {};
+
+      state.placed.forEach(item => {
+        const st = getStorageById(item.storageId);
+        if (!st) return;
+        const dims = getModuleDimensions(st, item.rotated);
+        usedTiles += (dims.w * dims.h);
+        if (item.x + dims.w > maxColSpan) maxColSpan = item.x + dims.w;
+
+        if (!tally[st.id]) {
+          tally[st.id] = { storage: st, count: 0 };
+        }
+        tally[st.id].count++;
+      });
+
+      const pct = totalBuildable > 0 ? Math.min(100, (usedTiles / totalBuildable) * 100) : 0;
+      const freeTiles = Math.max(0, totalBuildable - usedTiles);
+
+      document.getElementById('efficiencyPct').textContent = `${pct.toFixed(1)}%`;
+      document.getElementById('efficiencyBar').style.width = `${pct}%`;
+      document.getElementById('statUsedTiles').textContent = usedTiles;
+      document.getElementById('statFreeTiles').textContent = freeTiles;
+      document.getElementById('statRackCount').textContent = state.placed.length;
+      document.getElementById('usedSpanBadge').textContent = `Span: ${maxColSpan}/${wh.section_length * state.sections} cols`;
+
+      // Structure Build Cost
+      document.getElementById('costSectionCount').textContent = state.sections;
+      document.getElementById('workerCapLabel').textContent = wh.worker_capacity || 2;
+      const costContainer = document.getElementById('buildCostList');
+      costContainer.innerHTML = '';
+
+      Object.entries(wh.section_build_cost || {}).forEach(([matKey, qtyPerSec]) => {
+        const totalQty = qtyPerSec * state.sections;
+        const label = COST_LABELS[matKey] || matKey.replace(/_/g, ' ');
+        const pill = document.createElement('div');
+        pill.className = 'flex items-center justify-between bg-nordic-900 border border-nordic-800 rounded-lg px-2.5 py-1.5';
+        pill.innerHTML = `
+          <span class="text-slate-300 capitalize truncate mr-1">${label}</span>
+          <span class="font-mono font-bold text-amber-300">${totalQty}</span>
+        `;
+        costContainer.appendChild(pill);
+      });
+
+      // Placed Modules Manifest
+      const manifestList = document.getElementById('manifestList');
+      const entries = Object.values(tally).sort((a, b) => b.count - a.count || a.storage.name.localeCompare(b.storage.name));
+      document.getElementById('manifestTotalTypes').textContent = `${entries.length} type${entries.length === 1 ? '' : 's'}`;
+
+      if (entries.length === 0) {
+        manifestList.innerHTML = `<p class="text-xs text-slate-500 italic py-3 text-center">No storage racks placed yet.</p>`;
+        return;
+      }
+
+      const catMap = getCategoryMap();
+      manifestList.innerHTML = '';
+      entries.forEach(({ storage, count }) => {
+        const cat = catMap[storage.category] || { color: '#64748b' };
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between bg-nordic-900/90 border border-nordic-800 rounded-lg px-2.5 py-1.5 text-xs';
+        row.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${cat.color}"></span>
+            <span class="font-mono font-bold text-amber-300">${count}×</span>
+            <span class="text-slate-200 truncate" title="${storage.name}">${storage.name}</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button data-add-one="${storage.id}" title="Select ${storage.name} to stamp" class="text-slate-400 hover:text-emerald-400 px-1.5 py-0.5 rounded hover:bg-nordic-800 transition">+</button>
+            <button data-remove-one="${storage.id}" title="Remove one ${storage.name}" class="text-slate-400 hover:text-rose-400 px-1.5 py-0.5 rounded hover:bg-nordic-800 transition">&minus;</button>
+          </div>
+        `;
+        row.querySelector('[data-add-one]').addEventListener('click', () => {
+          state.selectedInstanceId = null;
+          state.activeBrushId = storage.id;
+          state.rotated = getBestInitialRotation(storage, false);
+          updateToolbarAndStatus();
+          renderCatalogList();
+          renderGhostPreview();
+        });
+        row.querySelector('[data-remove-one]').addEventListener('click', () => {
+          for (let i = state.placed.length - 1; i >= 0; i--) {
+            if (state.placed[i].storageId === storage.id) {
+              removePlacedItem(state.placed[i].uid);
+              break;
+            }
+          }
+        });
+        manifestList.appendChild(row);
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 7. DIRECT DRAG, STAMP & ROTATION ACTIONS
+     * =========================================================================
+     */
+    function toggleDragRotationLive() {
+      if (!state.drag) return;
+      const st = getStorageById(state.drag.storageId);
+      if (!st || st.rotatable === false || isSquareStorage(st)) return;
+
+      const oldDims = getModuleDimensions(st, state.drag.rotated);
+      const nextRot = !state.drag.rotated;
+      const newDims = getModuleDimensions(st, nextRot);
+
+      // Keep grab offset proportional around cursor so piece rotates smoothly around the grab point
+      const ratioX = oldDims.w > 1 ? state.drag.grabOffsetX / (oldDims.w - 1) : 0.5;
+      const ratioY = oldDims.h > 1 ? state.drag.grabOffsetY / (oldDims.h - 1) : 0.5;
+
+      state.drag.rotated = nextRot;
+      state.drag.grabOffsetX = Math.round(ratioX * Math.max(0, newDims.w - 1));
+      state.drag.grabOffsetY = Math.round(ratioY * Math.max(0, newDims.h - 1));
+
+      if (state.hoverTile) {
+        const { totalCols, totalRows } = getWarehouseDimensions();
+        state.drag.targetX = Math.max(0, Math.min(totalCols - newDims.w, state.hoverTile.x - state.drag.grabOffsetX));
+        state.drag.targetY = Math.max(0, Math.min(totalRows - newDims.h, state.hoverTile.y - state.drag.grabOffsetY));
+      }
+
+      updateToolbarAndStatus();
+      renderGhostPreview();
+    }
+
+    function rotateActiveOrSelected() {
+      // 1. Mid-drag live rotation!
+      if (state.drag && state.drag.hasMoved) {
+        toggleDragRotationLive();
+        return;
+      }
+
+      // 2. Rotate selected placed item in-place (trying slight nudges if near a wall)
+      if (state.selectedInstanceId !== null && !state.activeBrushId) {
+        const item = state.placed.find(i => i.uid === state.selectedInstanceId);
+        if (item) {
+          const st = getStorageById(item.storageId);
+          if (st.rotatable === false || isSquareStorage(st)) {
+            showToast(`${st.name} has identical width & height.`, 'info');
+            return;
+          }
+          const nextRot = !item.rotated;
+
+          // Try exact spot first, then small nearby nudges within +/-2 tiles so edge racks rotate effortlessly
+          const nudges = [
+            [0, 0], [-1, 0], [0, -1], [1, 0], [0, 1],
+            [-2, 0], [0, -2], [-1, -1], [1, -1], [-1, 1]
+          ];
+          for (const [dx, dy] of nudges) {
+            const nx = item.x + dx;
+            const ny = item.y + dy;
+            if (validatePlacement(st, nx, ny, nextRot, item.uid).valid) {
+              pushUndoSnapshot();
+              item.x = nx;
+              item.y = ny;
+              item.rotated = nextRot;
+              state.rotated = nextRot;
+              updateToolbarAndStatus();
+              renderPlacedLayer();
+              return;
+            }
+          }
+          showToast(`Not enough clearance to rotate ${st.name} in place — drag it and press R!`, 'error');
+          return;
+        }
+      }
+
+      // 3. Toggle active stamp brush rotation
+      state.rotated = !state.rotated;
+      updateToolbarAndStatus();
+      renderGhostPreview();
+    }
+
+    function attemptStampAtHover() {
+      if (!state.hoverTile || !state.activeBrushId) return;
+      const st = getStorageById(state.activeBrushId);
+      if (!st) return;
+
+      const dims = getModuleDimensions(st, state.rotated);
+      const anchorX = Math.max(0, state.hoverTile.x - Math.floor(dims.w / 2));
+      const anchorY = Math.max(0, state.hoverTile.y - Math.floor(dims.h / 2));
+
+      const check = validatePlacement(st, anchorX, anchorY, state.rotated);
+      if (!check.valid) {
+        showToast(check.reason, 'error');
+        return;
+      }
+
+      pushUndoSnapshot();
+      state.placed.push({
+        uid: state.nextUid++,
+        storageId: st.id,
+        x: anchorX,
+        y: anchorY,
+        rotated: state.rotated
+      });
+
+      renderPlacedLayer();
+      renderGhostPreview();
+    }
+
+    function removePlacedItem(uid) {
+      const exists = state.placed.some(i => i.uid === uid);
+      if (!exists) return;
+      pushUndoSnapshot();
+      state.placed = state.placed.filter(i => i.uid !== uid);
+      if (state.selectedInstanceId === uid) state.selectedInstanceId = null;
+      updateToolbarAndStatus();
+      renderPlacedLayer();
+      renderGhostPreview();
+    }
+
+    function loadPreset(presetKey, recordUndo = true) {
+      const preset = PRESETS[presetKey];
+      if (!preset) return;
+
+      const apply = () => {
+        if (recordUndo && state.placed.length > 0) pushUndoSnapshot();
+        state.sections = preset.sections;
+        document.getElementById('sectionSelect').value = String(preset.sections);
+        state.placed = [];
+        state.selectedInstanceId = null;
+        state.activeBrushId = null;
+
+        preset.items.forEach(p => {
+          const st = getStorageById(p.storageId);
+          if (st) {
+            const isRot = Boolean(p.rotated ?? (p.rot ? p.rot % 2 === 1 : false));
+            const check = validatePlacement(st, p.x, p.y, isRot);
+            if (check.valid) {
+              state.placed.push({
+                uid: state.nextUid++,
+                storageId: p.storageId,
+                x: p.x,
+                y: p.y,
+                rotated: isRot
+              });
+            }
+          }
+        });
+
+        renderWarehouseGrid();
+        updateToolbarAndStatus();
+        if (recordUndo) showToast(`Loaded preset: ${preset.name}`, 'success');
+      };
+
+      if (recordUndo && state.placed.length > 0) {
+        askConfirmation(
+          'Load Preset Blueprint?',
+          `Loading "${preset.name}" will replace your current ${state.placed.length} placed module(s).`,
+          apply
+        );
+      } else {
+        apply();
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 8. IMPORT / EXPORT BLUEPRINT & DYNAMIC SPEC JSON
+     * =========================================================================
+     */
+    function downloadJsonFile(filename, dataObj) {
+      const blob = new Blob([JSON.stringify(dataObj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportBlueprint() {
+      const payload = {
+        blueprint_version: "1.2.1",
+        game: state.spec.game || "ASKA",
+        exported_at: new Date().toISOString(),
+        sections: state.sections,
+        placed_modules: state.placed.map(p => {
+          const st = getStorageById(p.storageId);
+          const dims = st ? getModuleDimensions(st, p.rotated) : { w: 1, h: 1 };
+          return {
+            storage_id: p.storageId,
+            name: st ? st.name : p.storageId,
+            x: p.x,
+            y: p.y,
+            rotated: Boolean(p.rotated),
+            width: dims.w,
+            height: dims.h
+          };
+        })
+      };
+      downloadJsonFile(`aska_warehouse_blueprint_${state.sections}sec.json`, payload);
+      showToast('Blueprint JSON exported!', 'success');
+    }
+
+    function importBlueprintFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (data.warehouse && Array.isArray(data.storages)) {
+            applyNewSpecObject(data);
+            showToast('Imported custom Warehouse Spec JSON!', 'success');
+            return;
+          }
+
+          if (!Array.isArray(data.placed_modules)) {
+            throw new Error('Invalid blueprint format: missing placed_modules array.');
+          }
+
+          pushUndoSnapshot();
+          state.sections = Math.min(5, Math.max(1, Number(data.sections) || 3));
+          document.getElementById('sectionSelect').value = String(state.sections);
+
+          state.placed = [];
+          state.selectedInstanceId = null;
+          state.activeBrushId = null;
+
+          let importedCount = 0;
+          data.placed_modules.forEach(m => {
+            const st = getStorageById(m.storage_id);
+            if (st) {
+              // Backwards-compatible with older rotation_index exports too
+              const isRot = typeof m.rotated === 'boolean'
+                ? m.rotated
+                : (Number(m.rotation_index || 0) % 2 === 1);
+              state.placed.push({
+                uid: state.nextUid++,
+                storageId: m.storage_id,
+                x: Number(m.x) || 0,
+                y: Number(m.y) || 0,
+                rotated: isRot
+              });
+              importedCount++;
+            }
+          });
+
+          renderWarehouseGrid();
+          updateToolbarAndStatus();
+          showToast(`Imported ${importedCount} placed storage modules!`, 'success');
+        } catch (err) {
+          showToast(`Import error: ${err.message}`, 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function applyNewSpecObject(parsed) {
+      if (!parsed || !parsed.warehouse || !Array.isArray(parsed.storages) || !Array.isArray(parsed.categories)) {
+        throw new Error('Spec JSON must include "warehouse", "categories" (array), and "storages" (array).');
+      }
+      // Strip any legacy directional_front and effective_footprint fields cleanly
+      parsed.storages.forEach(s => {
+        delete s.directional_front;
+        delete s.effective_footprint;
+      });
+
+      state.spec = parsed;
+      document.getElementById('specVersionBadge').textContent = `v${parsed.schema_version || 'custom'}`;
+      state.selectedCategory = 'all';
+      state.activeBrushId = null;
+      state.selectedInstanceId = null;
+
+      const validIds = new Set(parsed.storages.map(s => s.id));
+      state.placed = state.placed.filter(p => validIds.has(p.storageId));
+
+      renderCategoryPills();
+      renderCatalogList();
+      renderWarehouseGrid();
+      updateToolbarAndStatus();
+    }
+
+    /**
+     * =========================================================================
+     * 9. EVENT LISTENERS & GLOBAL POINTER DRAG LOOP
+     * =========================================================================
+     */
+    function initEvents() {
+      const gridContainer = document.getElementById('gridContainer');
+      const dragProxy = document.getElementById('catalogDragProxy');
+
+      // Helper to compute grid tile coordinates from clientX/Y
+      const getGridTileFromPointer = (clientX, clientY) => {
+        const rect = gridContainer.getBoundingClientRect();
+        const relX = clientX - rect.left;
+        const relY = clientY - rect.top;
+        const tx = Math.floor(relX / state.tileSize);
+        const ty = Math.floor(relY / state.tileSize);
+        const { totalCols, totalRows } = getWarehouseDimensions();
+        const inside = tx >= 0 && tx < totalCols && ty >= 0 && ty < totalRows;
+        return { inside, tx, ty, totalCols, totalRows };
+      };
+
+      // GLOBAL POINTER MOVE: Powers direct drag-and-drop for placed items & catalog items
+      window.addEventListener('pointermove', (e) => {
+        const info = getGridTileFromPointer(e.clientX, e.clientY);
+
+        if (info.inside) {
+          const { walkwayStart, walkwayEnd } = getWarehouseDimensions();
+          state.hoverTile = { x: info.tx, y: info.ty };
+          const sec = Math.floor(info.tx / state.spec.warehouse.section_length) + 1;
+          const zoneLabel = (info.ty >= walkwayStart && info.ty <= walkwayEnd)
+            ? 'Walkway'
+            : (info.ty < walkwayStart ? 'Top Zone' : 'Bottom Zone');
+          document.getElementById('cursorCoordDisplay').textContent = `Sec ${sec} • ${zoneLabel} (${info.tx}, ${info.ty})`;
+        } else {
+          state.hoverTile = null;
+          document.getElementById('cursorCoordDisplay').textContent = 'Tile: --';
+        }
+
+        if (state.drag) {
+          const dist = Math.hypot(e.clientX - state.drag.startClientX, e.clientY - state.drag.startClientY);
+          if (!state.drag.hasMoved && dist >= 4) {
+            state.drag.hasMoved = true;
+            state.activeBrushId = null;
+            state.selectedInstanceId = state.drag.mode === 'placed' ? state.drag.uid : null;
+            renderCatalogList();
+            renderPlacedLayer();
+            updateToolbarAndStatus();
+          }
+
+          if (state.drag.hasMoved) {
+            const st = getStorageById(state.drag.storageId);
+            const dims = getModuleDimensions(st, state.drag.rotated);
+
+            if (info.inside) {
+              dragProxy.classList.add('hidden');
+              state.drag.targetX = Math.max(0, Math.min(info.totalCols - dims.w, info.tx - state.drag.grabOffsetX));
+              state.drag.targetY = Math.max(0, Math.min(info.totalRows - dims.h, info.ty - state.drag.grabOffsetY));
+            } else {
+              state.drag.targetX = null;
+              state.drag.targetY = null;
+              if (state.drag.mode === 'catalog') {
+                dragProxy.textContent = `${st.name} (${dims.w}×${dims.h})`;
+                dragProxy.style.left = `${e.clientX + 12}px`;
+                dragProxy.style.top = `${e.clientY + 12}px`;
+                dragProxy.classList.remove('hidden');
+              }
+            }
+            renderGhostPreview();
+          }
+          return;
+        }
+
+        if (state.activeBrushId) {
+          renderGhostPreview();
+        }
+      });
+
+      // GLOBAL POINTER UP: Commits drag placement, snaps back if invalid, or handles quick-click
+      window.addEventListener('pointerup', () => {
+        if (!state.drag) return;
+        const drag = state.drag;
+        state.drag = null;
+        dragProxy.classList.add('hidden');
+
+        const st = getStorageById(drag.storageId);
+
+        if (!drag.hasMoved) {
+          // Pointer clicked without dragging:
+          if (drag.mode === 'placed') {
+            // Select the placed rack cleanly
+            state.activeBrushId = null;
+            state.selectedInstanceId = drag.uid;
+            state.rotated = drag.origRotated;
+          } else if (drag.mode === 'catalog') {
+            // Toggle quick-stamp mode for this catalog card
+            state.selectedInstanceId = null;
+            if (state.activeBrushId === drag.storageId) {
+              state.activeBrushId = null;
+            } else {
+              state.activeBrushId = drag.storageId;
+              state.rotated = getBestInitialRotation(st, false);
+            }
+          }
+          updateToolbarAndStatus();
+          renderCatalogList();
+          renderPlacedLayer();
+          renderGhostPreview();
+          return;
+        }
+
+        // Pointer DID drag -> Commit drop if valid, otherwise snap back cleanly
+        if (drag.targetX !== null && drag.targetY !== null && st) {
+          const ignoreUid = drag.mode === 'placed' ? drag.uid : null;
+          const check = validatePlacement(st, drag.targetX, drag.targetY, drag.rotated, ignoreUid);
+
+          if (check.valid) {
+            if (drag.mode === 'placed') {
+              const item = state.placed.find(i => i.uid === drag.uid);
+              if (item && (item.x !== drag.targetX || item.y !== drag.targetY || item.rotated !== drag.rotated)) {
+                pushUndoSnapshot();
+                item.x = drag.targetX;
+                item.y = drag.targetY;
+                item.rotated = drag.rotated;
+              }
+              state.selectedInstanceId = drag.uid;
+            } else if (drag.mode === 'catalog') {
+              pushUndoSnapshot();
+              const newUid = state.nextUid++;
+              state.placed.push({
+                uid: newUid,
+                storageId: drag.storageId,
+                x: drag.targetX,
+                y: drag.targetY,
+                rotated: drag.rotated
+              });
+              state.selectedInstanceId = newUid;
+            }
+          } else if (drag.mode === 'placed') {
+            showToast(`Snapped back: ${check.reason}`, 'info');
+          } else {
+            showToast(`Cannot place here: ${check.reason}`, 'error');
+          }
+        }
+
+        updateToolbarAndStatus();
+        renderPlacedLayer();
+        renderGhostPreview();
+      });
+
+      // Right-click anywhere while dragging rotates the dragged piece live!
+      window.addEventListener('contextmenu', (e) => {
+        if (state.drag && state.drag.hasMoved) {
+          e.preventDefault();
+          toggleDragRotationLive();
+        }
+      });
+
+      // Grid background click (for Stamp mode or deselecting)
+      gridContainer.addEventListener('click', () => {
+        if (state.activeBrushId) {
+          attemptStampAtHover();
+        } else {
+          state.selectedInstanceId = null;
+          updateToolbarAndStatus();
+          renderPlacedLayer();
+        }
+      });
+
+      gridContainer.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (state.activeBrushId) {
+          state.activeBrushId = null;
+          updateToolbarAndStatus();
+          renderCatalogList();
+          renderGhostPreview();
+        }
+      });
+
+      // Search Filter
+      const searchInput = document.getElementById('searchInput');
+      const btnClearSearch = document.getElementById('btnClearSearch');
+      searchInput.addEventListener('input', () => {
+        state.searchQuery = searchInput.value;
+        btnClearSearch.classList.toggle('hidden', !state.searchQuery);
+        renderCatalogList();
+      });
+      btnClearSearch.addEventListener('click', () => {
+        searchInput.value = '';
+        state.searchQuery = '';
+        btnClearSearch.classList.add('hidden');
+        renderCatalogList();
+      });
+
+      // Exit Stamp Mode Button
+      document.getElementById('btnClearBrush').addEventListener('click', () => {
+        state.activeBrushId = null;
+        updateToolbarAndStatus();
+        renderCatalogList();
+        renderGhostPreview();
+      });
+
+      // Auto-Pack Button
+      document.getElementById('btnAutoPack').addEventListener('click', runAutoPack);
+
+      // Undo / Redo Buttons
+      document.getElementById('btnUndo').addEventListener('click', undo);
+      document.getElementById('btnRedo').addEventListener('click', redo);
+
+      // Warehouse Sections Selector
+      const sectionSelect = document.getElementById('sectionSelect');
+      sectionSelect.addEventListener('change', () => {
+        const newSec = Number(sectionSelect.value);
+        const maxCol = newSec * state.spec.warehouse.section_length;
+
+        const outOfBounds = state.placed.filter(item => {
+          const st = getStorageById(item.storageId);
+          const dims = st ? getModuleDimensions(st, item.rotated) : { w: 1 };
+          return (item.x + dims.w) > maxCol;
+        });
+
+        if (outOfBounds.length > 0) {
+          askConfirmation(
+            'Shrink Warehouse?',
+            `Reducing to ${newSec} section(s) will remove ${outOfBounds.length} storage module(s) placed in outer sections (Tip: Try clicking Auto-Pack Layout first to pack everything left!).`,
+            () => {
+              pushUndoSnapshot();
+              const removeIds = new Set(outOfBounds.map(o => o.uid));
+              state.placed = state.placed.filter(p => !removeIds.has(p.uid));
+              state.sections = newSec;
+              renderWarehouseGrid();
+            }
+          );
+          sectionSelect.value = String(state.sections);
+        } else {
+          pushUndoSnapshot();
+          state.sections = newSec;
+          renderWarehouseGrid();
+        }
+      });
+
+      // Preset Blueprint Selector
+      const presetSelect = document.getElementById('presetSelect');
+      presetSelect.addEventListener('change', () => {
+        if (presetSelect.value) {
+          loadPreset(presetSelect.value, true);
+          presetSelect.value = '';
+        }
+      });
+
+      // Rotate Button
+      document.getElementById('btnRotate').addEventListener('click', rotateActiveOrSelected);
+
+      // Clear All Button
+      document.getElementById('btnClearAll').addEventListener('click', () => {
+        if (state.placed.length === 0) return;
+        askConfirmation(
+          'Clear Entire Warehouse?',
+          `Remove all ${state.placed.length} placed storage modules from the blueprint? (You can still Undo with Ctrl+Z).`,
+          () => {
+            pushUndoSnapshot();
+            state.placed = [];
+            state.selectedInstanceId = null;
+            updateToolbarAndStatus();
+            renderPlacedLayer();
+            showToast('Warehouse cleared.', 'info');
+          }
+        );
+      });
+
+      // Zoom Slider
+      document.getElementById('zoomSlider').addEventListener('input', (e) => {
+        state.tileSize = Number(e.target.value);
+        renderWarehouseGrid();
+      });
+
+      // Contextual Selected Item Bar Buttons
+      document.getElementById('btnDuplicateSelected').addEventListener('click', () => {
+        const item = state.placed.find(i => i.uid === state.selectedInstanceId);
+        if (!item) return;
+        state.activeBrushId = item.storageId;
+        state.rotated = Boolean(item.rotated);
+        state.selectedInstanceId = null;
+        updateToolbarAndStatus();
+        renderCatalogList();
+        renderPlacedLayer();
+        renderGhostPreview();
+      });
+      document.getElementById('btnRotateSelected').addEventListener('click', rotateActiveOrSelected);
+      document.getElementById('btnDeleteSelected').addEventListener('click', () => {
+        if (state.selectedInstanceId !== null) removePlacedItem(state.selectedInstanceId);
+      });
+
+      // Export / Import Blueprint
+      document.getElementById('btnExportLayout').addEventListener('click', exportBlueprint);
+      document.getElementById('inputImportLayout').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          importBlueprintFile(e.target.files[0]);
+          e.target.value = '';
+        }
+      });
+
+      // Spec JSON Modal Handlers
+      const specModal = document.getElementById('specModal');
+      const specTextarea = document.getElementById('specTextarea');
+      const specErrorMsg = document.getElementById('specErrorMsg');
+
+      const openSpecModal = () => {
+        specTextarea.value = JSON.stringify(state.spec, null, 2);
+        specErrorMsg.classList.add('hidden');
+        specModal.classList.remove('hidden');
+      };
+      const closeSpecModal = () => specModal.classList.add('hidden');
+
+      document.getElementById('btnOpenSpecModal').addEventListener('click', openSpecModal);
+      document.getElementById('btnCloseSpecModal').addEventListener('click', closeSpecModal);
+      document.getElementById('btnCancelSpec').addEventListener('click', closeSpecModal);
+
+      document.getElementById('btnResetDefaultSpec').addEventListener('click', () => {
+        specTextarea.value = JSON.stringify(DEFAULT_ASKA_SPEC, null, 2);
+        specErrorMsg.classList.add('hidden');
+      });
+
+      document.getElementById('btnDownloadSpec').addEventListener('click', () => {
+        downloadJsonFile('aska_warehouse_spec.json', state.spec);
+      });
+
+      document.getElementById('inputUploadSpec').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          specTextarea.value = ev.target.result;
+          specErrorMsg.classList.add('hidden');
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btnApplySpec').addEventListener('click', () => {
+        try {
+          const parsed = JSON.parse(specTextarea.value);
+          applyNewSpecObject(parsed);
+          closeSpecModal();
+          showToast('Specification updated dynamically!', 'success');
+        } catch (err) {
+          specErrorMsg.textContent = `JSON Parse / Schema Error: ${err.message}`;
+          specErrorMsg.classList.remove('hidden');
+        }
+      });
+
+      // Global Keyboard Shortcuts (R, Delete/Backspace, Escape, Ctrl+Z / Ctrl+Y)
+      window.addEventListener('keydown', (e) => {
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) {
+          e.preventDefault();
+          redo();
+          return;
+        }
+
+        if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          rotateActiveOrSelected();
+        } else if (e.key === 'Escape') {
+          if (state.drag) {
+            state.drag = null;
+            dragProxy.classList.add('hidden');
+          }
+          state.activeBrushId = null;
+          state.selectedInstanceId = null;
+          updateToolbarAndStatus();
+          renderCatalogList();
+          renderPlacedLayer();
+          renderGhostPreview();
+        } else if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (state.selectedInstanceId !== null && !state.drag) {
+            e.preventDefault();
+            removePlacedItem(state.selectedInstanceId);
+          }
+        }
+      });
+    }
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      renderCategoryPills();
+      renderCatalogList();
+      renderWarehouseGrid();
+      updateToolbarAndStatus();
+      updateUndoRedoButtons();
+      initEvents();
+
+      // Preload Lumber & Carpentry preset without cluttering initial Undo stack
+      loadPreset('carpentry_wood', false);
+    });
+  </script>
+</body>
+</html>
